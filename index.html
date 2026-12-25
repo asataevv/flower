@@ -14,16 +14,22 @@
     justify-content: center;
     align-items: center;
     height: 100vh;
-    font-family: monospace;
+    font-family: 'Courier New', Courier, monospace;
   }
-  canvas { display: block; }
+  canvas {
+    display: block;
+  }
   .center-text {
     position: absolute;
     color: #fff;
-    font-size: 22px;
+    font-size: 20px;
     font-weight: bold;
+    letter-spacing: 1px;
     text-align: center;
-    text-shadow: 0 0 12px #ff2a6d, 0 0 24px #ff2a6d;
+    background: rgba(0, 0, 0, 0.55);
+    padding: 8px 16px;
+    border-radius: 12px;
+    text-shadow: 0 0 10px #ff2a6d, 0 0 20px #ff2a6d;
     pointer-events: none;
     z-index: 10;
   }
@@ -34,68 +40,108 @@
 <canvas id="c"></canvas>
 
 <script>
-  const tg = window.Telegram.WebApp;
-  tg.ready();
-  tg.expand();
+  try {
+    if (window.Telegram && window.Telegram.WebApp) {
+      window.Telegram.WebApp.ready();
+      window.Telegram.WebApp.expand();
+    }
+  } catch (e) {}
 
   const canvas = document.getElementById('c');
   const ctx = canvas.getContext('2d');
-  let w, h;
+  let w, h, cols, rows;
+  const charW = 9;
+  const charH = 14;
 
   function resize() {
     w = canvas.width = window.innerWidth;
     h = canvas.height = window.innerHeight;
+    cols = Math.floor(w / charW);
+    rows = Math.floor(h / charH);
   }
   window.addEventListener('resize', resize);
   resize();
 
-  const phrase = "для тебя*";
-  const layers = 8;
-  const pointsPerLayer = 65;
-  let angleOffset = 0;
+  const phrase = "я*тебя*для*";
+  let time = 0;
 
-  function draw() {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+  function render() {
+    ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, w, h);
 
-    const cx = w / 2;
-    const cy = h / 2;
-    const maxRadius = Math.min(w, h) * 0.42;
-
-    ctx.font = 'bold 12px monospace';
+    ctx.font = 'bold 12px "Courier New", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    let charIdx = 0;
+    const cx = cols / 2;
+    const cy = rows / 2;
+    const scale = Math.min(cols * charW, rows * charH) * 0.42;
 
-    for (let l = 1; l <= layers; l++) {
-      const layerProgress = l / layers;
-      const baseR = maxRadius * layerProgress;
+    const zBuffer = new Float32Array(cols * rows).fill(-999);
+    const lightBuffer = new Float32Array(cols * rows).fill(0);
 
-      for (let i = 0; i < pointsPerLayer; i++) {
-        const theta = (i / pointsPerLayer) * Math.PI * 2 + angleOffset * (l % 2 === 0 ? 1 : -0.7);
-        const petalWave = Math.sin(theta * 5 + angleOffset * 2) * (18 * layerProgress);
-        const r = baseR + petalWave;
+    const rotY = Math.sin(time * 0.7) * 0.45;
+    const rotX = 0.55 + Math.cos(time * 0.5) * 0.2;
+    const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+    const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
 
-        const x = cx + Math.cos(theta) * r;
-        const y = cy + Math.sin(theta) * r * 0.92;
+    const rings = 55;
+    const steps = 110;
 
-        const shade = Math.sin(theta * 5 + angleOffset) * 0.5 + 0.5;
-        const red = Math.floor(140 + 115 * shade);
-        const green = Math.floor(20 + 60 * layerProgress * shade);
-        const blue = Math.floor(50 + 80 * shade);
+    for (let i = 1; i <= rings; i++) {
+      const v = i / rings;
+      for (let j = 0; j < steps; j++) {
+        const u = (j / steps) * Math.PI * 2;
+        const angle = u + time * 0.4;
 
-        ctx.fillStyle = `rgb(${red}, ${green}, ${blue})`;
-        ctx.fillText(phrase[charIdx % phrase.length], x, y);
-        charIdx++;
+        const petals = Math.abs(Math.sin(angle * 2.5));
+        const r = v * (0.55 + 0.45 * Math.pow(petals, 0.7));
+
+        let x = r * Math.cos(angle);
+        let y = r * Math.sin(angle);
+        let z = Math.pow(v, 1.8) * 0.65 - petals * 0.15 * v;
+
+        let x1 = x * cosY - z * sinY;
+        let z1 = x * sinY + z * cosY;
+        let y2 = y * cosX - z1 * sinX;
+        let z2 = y * sinX + z1 * cosX;
+
+        const perspective = 2.2 / (2.2 - z2);
+        const px = Math.floor(cx + (x1 * perspective * scale) / charW);
+        const py = Math.floor(cy + (y2 * perspective * scale) / charH);
+
+        if (px >= 0 && px < cols && py >= 0 && py < rows) {
+          const idx = py * cols + px;
+          if (z2 > zBuffer[idx]) {
+            zBuffer[idx] = z2;
+            const diffuse = Math.max(0, 0.5 + 0.5 * Math.sin(angle * 2.5 - 0.8));
+            const rim = Math.pow(v, 1.5) * 0.45;
+            lightBuffer[idx] = Math.min(1, 0.15 + 0.65 * diffuse + rim);
+          }
+        }
       }
     }
 
-    angleOffset += 0.015;
-    requestAnimationFrame(draw);
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        const idx = y * cols + x;
+        const light = lightBuffer[idx];
+        if (light > 0.05) {
+          const char = phrase[(x + y * 3) % phrase.length];
+          const r = Math.floor(110 + 145 * light);
+          const g = Math.floor(15 + 75 * Math.pow(light, 2));
+          const b = Math.floor(45 + 115 * Math.pow(light, 1.5));
+          ctx.fillStyle = `rgb(${r},${g},${b})`;
+          ctx.fillText(char, x * charW + charW / 2, y * charH + charH / 2);
+        }
+      }
+    }
+
+    time += 0.03;
+    requestAnimationFrame(render);
   }
 
-  draw();
+  render();
 </script>
 </body>
 </html>

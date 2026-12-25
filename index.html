@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Для тебя</title>
+<script src="https://telegram.org"></script>
+<style>
+  body {
+    margin: 0;
+    background: #000;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    font-family: monospace;
+  }
+  canvas { display: block; }
+  .center-text {
+    position: absolute;
+    color: #fff;
+    font-size: 22px;
+    font-weight: bold;
+    text-align: center;
+    text-shadow: 0 0 12px #ff2a6d, 0 0 24px #ff2a6d;
+    pointer-events: none;
+    z-index: 10;
+  }
+</style>
+</head>
+<body>
+<div class="center-text">я тебя люблю</div>
+<canvas id="c"></canvas>
+
+<script>
+  const tg = window.Telegram.WebApp;
+  tg.ready();
+  tg.expand();
+
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  let w, h;
+
+  function resize() {
+    w = canvas.width = window.innerWidth;
+    h = canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const phrase = "для тебя*";
+  const layers = 8;
+  const pointsPerLayer = 65;
+  let angleOffset = 0;
+
+  function draw() {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+    ctx.fillRect(0, 0, w, h);
+
+    const cx = w / 2;
+    const cy = h / 2;
+    const maxRadius = Math.min(w, h) * 0.42;
+
+    ctx.font = 'bold 12px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    let charIdx = 0;
+
+    for (let l = 1; l <= layers; l++) {
+      const layerProgress = l / layers;
+      const baseR = maxRadius * layerProgress;
+
+      for (let i = 0; i < pointsPerLayer; i++) {
+        const theta = (i / pointsPerLayer) * Math.PI * 2 + angleOffset * (l % 2 === 0 ? 1 : -0.7);
+        const petalWave = Math.sin(theta * 5 + angleOffset * 2) * (18 * layerProgress);
+        const r = baseR + petalWave;
+
+        const x = cx + Math.cos(theta) * r;
+        const y = cy + Math.sin(theta) * r * 0.92;
+
+        const shade = Math.sin(theta * 5 + angleOffset) * 0.5 + 0.5;
+        const red = Math.floor(140 + 115 * shade);
+        const green = Math.floor(20 + 60 * layerProgress * shade);
+        const blue = Math.floor(50 + 80 * shade);
+
+        ctx.fillStyle = `rgb(${red}, ${green}, ${blue})`;
+        ctx.fillText(phrase[charIdx % phrase.length], x, y);
+        charIdx++;
+      }
+    }
+
+    angleOffset += 0.015;
+    requestAnimationFrame(draw);
+  }
+
+  draw();
+</script>
+</body>
+</html>
